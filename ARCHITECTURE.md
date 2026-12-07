@@ -5,7 +5,9 @@ Static Next.js export. No server, accounts, analytics or cookies.
 - `src/lib/tariff.ts`: every rate and clause, with source and date. The only file to edit when the tariff changes.
 - `src/lib/engine.ts`: pure functions. `yearCost` (replay), `analyse` (search, stress cases, verdict).
 - `src/lib/bills.ts`: CSV and form validation (the trust boundary), also applied to what is read back from localStorage.
-- `src/components/`: workbench UI. ECharts for the cost curve, anime.js for the dial.
+- `src/lib/scene.ts`: the WebGL2 furnace and skyline, one fragment shader. Knows nothing about tariffs.
+- `src/components/Story.tsx`: the scenes; turns scroll, bills and the level into what `scene.ts` draws.
+- `src/components/`: the rest of the UI. `react-bits/` is vendored, see its LICENSE.md.
 
 Bills are kept in this browser's localStorage until "Clear"; they are never sent anywhere (the CSP allows only same-origin).
 

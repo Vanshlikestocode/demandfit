@@ -22,7 +22,7 @@ describe("csv", () => {
   it("round-trips the template, shuffled, with BOM, CRLF and quoted commas", () => {
     expect(readCsv(csv()).drafts).toEqual(DEMO_DRAFTS);
     expect(readCsv("﻿" + csv([...DEMO_DRAFTS].reverse()).replace(/\n/g, "\r\n") + "\r\n,,,\r\n").drafts).toEqual(DEMO_DRAFTS);
-    expect(readCsv(csv().replace("371000", '"3,71,000"')).drafts![0].kvah).toBe("3,71,000");
+    expect(readCsv(csv().replace("517600", `"5,17,600"`)).drafts![0].kvah).toBe("5,17,600");
     expect(readCsv(csv().replace(/,/g, ";")).drafts).toEqual(DEMO_DRAFTS);
   });
   it("explains what is wrong", () => {
@@ -56,7 +56,7 @@ describe("drafts", () => {
 
 describe("settings and saved data", () => {
   it("validates", () => {
-    expect(readSettings(DEMO_SETTINGS).settings?.contract).toBe(1000);
+    expect(readSettings(DEMO_SETTINGS).settings?.contract).toBe(2400);
     for (const contract of ["", "0", "9", "999999999", "abc"]) expect(readSettings({ ...DEMO_SETTINGS, contract }).errors.contract).toBeTruthy();
     expect(readSettings({ ...DEMO_SETTINGS, duty: "80" }).errors.duty).toBeTruthy();
   });

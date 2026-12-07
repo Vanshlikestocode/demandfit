@@ -18,4 +18,5 @@ falls. It says "don't change" when that is right. Everything runs in the browser
     npm test && npm run lint && npm run types
     npm run build && npm run e2e
 
-When the tariff changes, edit `src/lib/tariff.ts` only. Not connected with MSEDCL or MERC. MIT licence.
+When the tariff changes, edit `src/lib/tariff.ts` only. Not connected with MSEDCL or MERC. MIT licence, except
+`src/components/react-bits/`, which is MIT + Commons Clause.

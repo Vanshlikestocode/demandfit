@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { OneBill } from "./OneBill";
 import { blankYear, CSV_TEMPLATE, FIELDS, monthName, readCsv, type Draft, type Problem, type SettingsDraft } from "@/lib/bills";
 
 type Props = {
@@ -38,39 +39,35 @@ export function BillForm({ drafts, settings, problems, errors, demo, onDrafts, o
     if (file.current) file.current.value = "";
   };
 
-  return (
-    <section className="wrap" id="bills" aria-labelledby="bills-h">
-      <div className="head">
-        <div>
-          <h2 id="bills-h">{demo ? "The demo factory’s bills" : "Your bills"}</h2>
-          <p className="lead">{demo ? "Invented figures. Change any of them and the answer moves." : "All the figures are on page 2 of your MSEDCL bill. They are saved in this browser only."}</p>
-        </div>
-        <div className="acts">
-          {demo ? <button className="btn" onClick={onMine}>Use my bills</button> : (
-            <>
-              <button className="btn" onClick={() => file.current?.click()}>Import CSV</button>
-              <button className="btn quiet" onClick={() => download("demandfit-bills.csv", CSV_TEMPLATE + drafts.map((d) => [d.month, d.md, d.kvah, d.kwh, d.night, d.off].map((c) => (c.includes(",") ? `"${c}"` : c)).join(",")).join("\n") + "\n")}>Download CSV</button>
-              <button className="btn quiet" onClick={onDemo}>Show demo</button>
-              {asked ? (
-                <button className="btn danger" autoFocus onBlur={() => setAsked(false)} onClick={() => { setAsked(false); setNote(null); pool.current = {}; onClear(); }}>Yes, erase all</button>
-              ) : <button className="btn quiet" onClick={() => setAsked(true)}>Clear</button>}
-              <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => read(e.target.files?.[0])} aria-label="CSV file" />
-            </>
-          )}
-        </div>
-      </div>
-      {note && <p className={note.bad ? "note bad" : "note"} role="status">{note.text}</p>}
-
-      <div className="settings">
-        <label><span>Contract demand now, kVA</span>
-          <input inputMode="decimal" value={settings.contract} maxLength={12} aria-invalid={!!settings.contract && !!errors.contract} onChange={(e) => onSettings({ ...settings, contract: e.target.value })} />
-          {settings.contract && errors.contract ? <em>{errors.contract}</em> : null}
-        </label>
+  const lastBill = (
         <label><span>Last bill</span>
           <select value={last} onChange={(e) => { for (const d of drafts) pool.current[d.month] = d; onDrafts(blankYear(e.target.value).map((b) => pool.current[b.month] ?? b)); }} suppressHydrationWarning>
             {lasts.map((m) => <option key={m} value={m} suppressHydrationWarning>{monthName(m)}</option>)}
           </select>
         </label>
+  );
+  const contract = (
+        <label><span>Contract demand now, kVA</span>
+          <input inputMode="decimal" value={settings.contract} maxLength={12} aria-invalid={!!settings.contract && !!errors.contract} onChange={(e) => onSettings({ ...settings, contract: e.target.value })} />
+          {settings.contract && errors.contract ? <em>{errors.contract}</em> : null}
+        </label>
+  );
+
+  return (
+    <section className="wrap" id="bills" aria-labelledby="bills-h">
+      <div className="head">
+        <h2 id="bills-h">{demo ? "Now try your factory" : "Your bills"}</h2>
+        <p className="lead">{demo ? "Twelve MSEDCL bills, one at a time or as a CSV. They never leave this browser." : "All the figures are on page 2 of your MSEDCL bill. They are saved in this browser only."}</p>
+        {demo && <div className="acts"><button className="btn" onClick={onMine}>Use my bills</button></div>}
+      </div>
+      {note && <p className={note.bad ? "note bad" : "note"} role="status">{note.text}</p>}
+
+      {!demo && <OneBill drafts={drafts} wrong={wrong} contract={contract} lastBill={lastBill} set={set} onFile={read} onPick={() => file.current?.click()} />}
+      <details className="all">
+      <summary>{demo ? "See or change the demo’s figures" : "All 12 months and settings"}</summary>
+      <div className="settings">
+        {demo && contract}
+        {demo && lastBill}
         <label><span>Supply voltage</span>
           <select value={settings.supply} onChange={(e) => onSettings({ ...settings, supply: e.target.value as "ht" | "ehv" })}>
             <option value="ht">11, 22 or 33 kV</option><option value="ehv">Above 33 kV (EHV)</option>
@@ -108,6 +105,16 @@ export function BillForm({ drafts, settings, problems, errors, demo, onDrafts, o
           </div>
         ))}
       </div>
+      </details>
+      {!demo && <div className="acts">
+              <button className="btn quiet" onClick={() => file.current?.click()}>Import CSV</button>
+              <button className="btn quiet" onClick={() => download("demandfit-bills.csv", CSV_TEMPLATE + drafts.map((d) => [d.month, d.md, d.kvah, d.kwh, d.night, d.off].map((c) => (c.includes(",") ? `"${c}"` : c)).join(",")).join("\n") + "\n")}>Download CSV</button>
+              <button className="btn quiet" onClick={onDemo}>Show demo</button>
+              {asked ? (
+                <button key="sure" className="btn danger" autoFocus onBlur={() => setAsked(false)} onClick={(e) => { if (e.detail > 1) return; setAsked(false); setNote(null); pool.current = {}; onClear(); }}>Yes, erase all</button>
+              ) : <button key="ask" className="btn quiet" onClick={() => setAsked(true)}>Clear</button>}
+              <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => read(e.target.files?.[0])} aria-label="CSV file" />
+            </div>}
       <div role="status" className="gstatus">
         {left > 0 && <p>{left === 12 ? "Fill in recorded MD and kVAh for each month." : `${left} ${left === 1 ? "month" : "months"} still to fill in.`}</p>}
         {wrong.slice(0, 5).map((p) => <p className="bad" key={p.text}>{p.text}.</p>)}

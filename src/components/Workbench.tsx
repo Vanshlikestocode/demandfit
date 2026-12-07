@@ -1,13 +1,14 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { animate } from "animejs";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { blankYear, monthName, readDrafts, readSaved, readSettings, type Draft, type Saved, type SettingsDraft } from "@/lib/bills";
 import { DEMO_DRAFTS, DEMO_SETTINGS } from "@/lib/demo";
-import { analyse, powerFactor, yearCost } from "@/lib/engine";
+import { analyse, powerFactor } from "@/lib/engine";
 import { inr, kva, short } from "@/lib/format";
 import { CHECKED, FORCED_AT, LT_LIMIT } from "@/lib/tariff";
 import { BillForm } from "./BillForm";
 import { Curve } from "./Curve";
-import { Dial } from "./Dial";
+import { Story } from "./Story";
 
 const KEY = "demandfit-v1";
 const DEMO: Saved = { drafts: DEMO_DRAFTS, settings: DEMO_SETTINGS };
@@ -25,6 +26,20 @@ const load = () => {
   try { return readSaved(localStorage.getItem(KEY)); } catch { return null; }
 };
 
+/** Counts up to the saving as its scene arrives. */
+function Rise({ to, on }: { to: number; on: boolean }) {
+  const el = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const b = el.current!;
+    b.textContent = inr(to);
+    if (!on || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const o = { n: 0 };
+    const run = animate(o, { n: to, duration: 1800, ease: "outExpo", onUpdate: () => { b.textContent = inr(o.n); }, onComplete: () => { b.textContent = inr(to); } });
+    return () => { run.pause(); b.textContent = inr(to); };
+  }, [to, on]);
+  return <><b className="sr">{inr(to)}</b><b ref={el} className="good" aria-hidden="true" /></>;
+}
+
 export function Workbench() {
   const [demo, setDemo] = useState<Saved>(DEMO);
   const [mine, setMine] = useState<Saved | null>(null);
@@ -36,6 +51,9 @@ export function Workbench() {
     if (saved) setMine(saved);
   }, []);
 
+  // Where storage is blocked, a look at the demo must not cost them what they typed.
+  const unsaved = useRef<Saved | null>(null);
+  const [working, setWorking] = useState(false);
   const isDemo = !mine;
   const { drafts, settings: sd } = mine ?? demo;
   const { months, problems } = useMemo(() => readDrafts(drafts), [drafts]);
@@ -47,71 +65,78 @@ export function Workbench() {
     setTried(null);
   };
   const useMine = () => {
-    setMine(load() ?? fresh());
-    setTried(null);
+    setMine(mine ?? load() ?? unsaved.current ?? fresh());
+    if (!mine) setTried(null);
     setTimeout(() => {
-      document.getElementById("bills")?.scrollIntoView();
-      document.querySelector<HTMLInputElement>(".settings input")?.focus({ preventScroll: true });
+      document.getElementById("bills")?.scrollIntoView({ behavior: "instant" });
+      document.querySelector<HTMLInputElement>(".onebill input")?.focus({ preventScroll: true });
     }, 0);
   };
 
-  const peak = a ? Math.max(...months.map((b) => Math.max(b.md, b.night))) : 0;
-  const trial = a && s ? (tried ?? a.advice.contract) : 0;
-  const t = useMemo(() => (a && s ? yearCost(months, trial, s) : null), [a, s, months, trial]);
+  const trial = s ? (tried ?? s.contract) : 0;
   const pf = a && s ? powerFactor(months, s) : null;
-  const slot = a ? a.options.findIndex((o) => o.contract === trial) : 0;
   const change = !!a && a.verdict !== "keep";
 
   return (
     <>
-      <section className="hero wrap">
-        <div className="pitch">
-          <h1>Find the contract demand that costs your factory least</h1>
-          <p className="lead">For high-tension industry on MSEDCL, Maharashtra. Put in 12 bills. We re-price your year at every contract demand, under the tariff in force.</p>
-          <div className="acts noprint">
-            {isDemo ? <button className="btn" onClick={useMine}>Use my bills</button> : <a className="btn" href="#bills">Edit my bills</a>}
-            {a && <button className="btn quiet" onClick={() => window.print()}>Print or save as PDF</button>}
-          </div>
+      <Story drafts={drafts} months={months} a={a} s={s} demo={isDemo} trial={trial} onTry={setTried}
+        start={<div className="acts"><button className="btn" onClick={useMine}>{isDemo ? "Use my bills" : "Go to my bills"}</button></div>}
+        answer={(on) => (
+          <>
           <div className="plate" aria-live="polite">
             <p className="tag">{isDemo ? "Demo factory. Synthetic figures" : "Your factory"}</p>
             {a && s ? (
               <>
                 <p className="verdict">{change ? <>{a.verdict === "lower" ? "Lower" : "Raise"} it from {s.contract.toLocaleString("en-IN")} to <b>{kva(a.pick.contract)}</b></> : <>Don’t change. Stay at <b>{kva(s.contract)}</b></>}</p>
-                <p>{change ? <>Saves <b className="good">{inr(a.saving)}</b> in the first year, after {inr(a.fee)} in fees, if that year is like these 12 months.</> : a.pick.contract === s.contract ? <>No other figure we would recommend costs less on average when demand moves.</> : <>The best we found, {kva(a.pick.contract)}, would {a.saving > 0 ? <>save only {inr(a.saving)}</> : <>lose {inr(-a.saving)}</>} in the first year after fees{a.saving >= 10_000 ? ", and not reliably" : ""}.</>}</p>
+                {change && <p className="kept"><Rise to={a.saving} on={on} /></p>}
+                <p>{change ? <>saved in the first year, after {inr(a.fee)} in fees, if that year is like these 12 months.</> : a.pick.contract === s.contract ? <>No other figure we would recommend costs less on average when demand moves.</> : <>The best we found, {kva(a.pick.contract)}, would {a.saving > 0 ? <>save only {inr(a.saving)}</> : <>lose {inr(-a.saving)}</>} in the first year after fees{a.saving >= 10_000 ? ", and not reliably" : ""}.</>}</p>
                 {a.now.over >= FORCED_AT && !change && <p className="hot"><b>But you went over {a.now.over} times.</b> MSEDCL can raise it without asking you.</p>}
                 {a.verdict === "lower" && months.some((b) => !b.night) && <p><b>First check</b> that A Zone (night) MD stayed below {kva(a.pick.contract)}. Some months are blank, so we took it as lower.</p>}
                 {a.advice.incentive > 0 && change && <p className="fine">Counts {inr(a.advice.incentive)} of load factor incentive, the one figure <a href="/rules#accuracy">we could not check on a real bill</a>.</p>}
               </>
-            ) : <p className="verdict">Your answer appears here once 12 months and your contract demand are in.</p>}
+              ) : <p className="verdict">Your answer appears here once 12 months and your contract demand are in.</p>}
           </div>
-        </div>
-        <div className="panel">
-          <i /><i /><i /><i />
-          {a && s && t ? (
-            <>
-              <Dial contract={trial} peak={Math.round(peak)} top={Math.max(peak, s.contract) * 1.12} />
-              <div className="try noprint">
-                <label htmlFor="try">Try a contract demand <output>{kva(trial)}</output></label>
-                <input id="try" type="range" min={0} max={a.options.length - 1} value={slot} aria-valuetext={`${kva(trial)}, ${inr(t.cost)} a year`} onChange={(e) => setTried(a.options[Number(e.target.value)].contract)} />
-              </div>
-              <dl className="reads">
-                <div><dt>Demand cost, a year</dt><dd>{inr(t.cost)}</dd></div>
-                <div><dt>Months over</dt><dd className={t.over ? "hot" : ""}>{t.over} of 12</dd></div>
-                <div><dt>Against now</dt><dd>{Math.abs(t.cost - a.now.cost) < 0.5 ? "the same" : t.cost < a.now.cost ? inr(a.now.cost - t.cost) + " less" : inr(t.cost - a.now.cost) + " more"}</dd></div>
-              </dl>
-              <ul className="key"><li className="k-red">highest demand</li><li className="k-cob">contract demand</li><li className="k-brass">75% billed anyway</li></ul>
-            </>
-          ) : <div aria-hidden="true"><Dial contract={100} peak={0} top={100} /></div>}
-        </div>
-      </section>
-
-      <BillForm key={isDemo ? "demo" : "mine"} drafts={drafts} settings={sd} problems={problems} errors={errors} demo={isDemo}
+            <div className="acts noprint">
+              {isDemo ? <button className="btn" onClick={useMine}>Use my bills</button> : <a className="btn" href="#bills">Edit my bills</a>}
+              {a && <button className="btn quiet" onClick={() => window.print()}>Print or save as PDF</button>}
+            </div>
+          </>
+        )}
+        bills={<BillForm key={isDemo ? "demo" : "mine"} drafts={drafts} settings={sd} problems={problems} errors={errors} demo={isDemo}
         onDrafts={(d: Draft[]) => update({ drafts: d, settings: sd })} onSettings={(x: SettingsDraft) => update({ drafts, settings: x })}
-        onMine={useMine} onDemo={() => { setMine(null); setDemo(DEMO); setTried(null); }} onClear={() => { store(null); setMine(fresh()); setTried(null); }} />
+        onMine={useMine} onDemo={() => { unsaved.current = mine; setMine(null); setDemo(DEMO); setTried(null); }} onClear={() => { store(null); setMine(fresh()); setTried(null); }} />} />
 
       {a && s && (
         <div className="result" id="result">
-          <section className="wrap" aria-labelledby="why">
+          <section className="wrap two">
+            <div>
+              <h2 id="pf">Power factor</h2>
+              {pf ? (
+                <>
+                  <p className="big">{pf.cost > 0.5 ? short(pf.cost) : "₹0"}</p>
+                  <p>{pf.cost > 0.5 ? <>is about what months below {pf.target} cost you, out of {pf.months}: {Math.round(pf.units).toLocaleString("en-IN")} extra kVAh. Your average was {pf.pf.toFixed(3)}. MSEDCL charges HT by kVAh, so <a href="/rules#pf">there is no separate penalty</a>.</> : <>lost. Your power factor averages {pf.pf.toFixed(3)}, so there is nothing worth fixing.</>}</p>
+                  {pf.cost > 0.5 && <p className="fine">At energy and wheeling rates with duty. Time-of-day and fuel charges are left out. A better power factor would also lower your recorded kVA, which is not counted here.</p>}
+                </>
+              ) : <p>Add kWh to your bills to see what poor power factor costs you.</p>}
+            </div>
+            <div>
+              <h2 id="next">{change ? "Before you apply" : "Keep an eye on"}</h2>
+              <ul>
+                {a.now.over >= FORCED_AT && <li><b>You went over {a.now.over} times.</b> MSEDCL can <a href="/rules#three">raise your contract demand</a> itself.</li>}
+                {change && a.verdict === "lower" && <li>MSEDCL must <a href="/rules#change">give effect to a reduction</a> by the second billing cycle.</li>}
+                {change && a.verdict === "lower" && <li>Plan new machines first. Going back up can cost more than the {inr(a.fee)} fee.</li>}
+                {change && a.verdict === "lower" && a.pick.contract <= LT_LIMIT && <li>At {LT_LIMIT} kVA or less, the normal supply is low tension. Ask MSEDCL whether you would stay on HT.</li>}
+                {change && a.verdict === "raise" && <li><b>Get MSEDCL’s quote first.</b> Raising it can need paid works, and above 3,000 kVA a higher voltage. Add the quote above and check again.</li>}
+                {a.advice.rows.every((r) => r.lf < 76) && <li>No month gets far enough past 75% load factor to earn the <a href="/rules#lf">incentive</a>.</li>}
+                {!s.prompt && <li>Paying within 7 days takes 1% off the bill and is needed for the <a href="/rules#lf">incentive</a>.</li>}
+                {!change && <li>Check again after each April’s rate change, or when you add or stop a machine.</li>}
+                <li>Not for plants with <a href="/rules#not">solar, open access or captive power</a>, or on the single-shift discount.</li>
+              </ul>
+            </div>
+          </section>
+          <div className="wrap noprint"><button className="btn quiet" aria-expanded={working} aria-controls="working" onClick={() => setWorking(!working)}>{working ? "Hide the working" : "Show the working"}</button></div>
+          <div id="working" className={working ? "" : "shut"}>
+          <section className="wrap printonly" aria-labelledby="why">
             <h2 id="why">What your year would have cost</h2>
             <p className="lead">
               {a.flat.length > 1
@@ -159,32 +184,7 @@ export function Workbench() {
             <p className="fine">Before duty and prompt payment discount. {change && <>At {kva(s.contract)} now: demand {inr(a.now.demand)}, excess {inr(a.now.penalty)}, incentive {inr(a.now.incentive)}.</>}</p>
           </section>
 
-          <section className="wrap two">
-            <div>
-              <h2 id="pf">Power factor</h2>
-              {pf ? (
-                <>
-                  <p className="big">{pf.cost > 0.5 ? short(pf.cost) : "₹0"}</p>
-                  <p>{pf.cost > 0.5 ? <>is about what months below {pf.target} cost you, out of {pf.months}: {Math.round(pf.units).toLocaleString("en-IN")} extra kVAh. Your average was {pf.pf.toFixed(3)}. MSEDCL charges HT by kVAh, so <a href="/rules#pf">there is no separate penalty</a>.</> : <>lost. Your power factor averages {pf.pf.toFixed(3)}, so there is nothing worth fixing.</>}</p>
-                  {pf.cost > 0.5 && <p className="fine">At energy and wheeling rates with duty. Time-of-day and fuel charges are left out. A better power factor would also lower your recorded kVA, which is not counted here.</p>}
-                </>
-              ) : <p>Add kWh to your bills to see what poor power factor costs you.</p>}
-            </div>
-            <div>
-              <h2 id="next">{change ? "Before you apply" : "Keep an eye on"}</h2>
-              <ul>
-                {a.now.over >= FORCED_AT && <li><b>You went over {a.now.over} times.</b> MSEDCL can <a href="/rules#three">raise your contract demand</a> itself.</li>}
-                {change && a.verdict === "lower" && <li>MSEDCL must <a href="/rules#change">give effect to a reduction</a> by the second billing cycle.</li>}
-                {change && a.verdict === "lower" && <li>Plan new machines first. Going back up can cost more than the {inr(a.fee)} fee.</li>}
-                {change && a.verdict === "lower" && a.pick.contract <= LT_LIMIT && <li>At {LT_LIMIT} kVA or less, the normal supply is low tension. Ask MSEDCL whether you would stay on HT.</li>}
-                {change && a.verdict === "raise" && <li><b>Get MSEDCL’s quote first.</b> Raising it can need paid works, and above 3,000 kVA a higher voltage. Add the quote above and check again.</li>}
-                {a.advice.rows.every((r) => r.lf < 76) && <li>No month gets far enough past 75% load factor to earn the <a href="/rules#lf">incentive</a>.</li>}
-                {!s.prompt && <li>Paying within 7 days takes 1% off the bill and is needed for the <a href="/rules#lf">incentive</a>.</li>}
-                {!change && <li>Check again after each April’s rate change, or when you add or stop a machine.</li>}
-                <li>Not for plants with <a href="/rules#not">solar, open access or captive power</a>, or on the single-shift discount.</li>
-              </ul>
-            </div>
-          </section>
+          </div>
           <p className="wrap printonly">Demandfit report{isDemo ? ", demo factory, synthetic figures" : ""}. MSEDCL HT-I A, {s.year} rates. Sources: MERC Case 75 of 2025 (25 March 2026), MERC Case 217 of 2024 (28 March 2025), Supply Code and SoP Regulations 2021. Tariff checked {CHECKED}. An estimate, not a bill.</p>
         </div>
       )}

@@ -122,8 +122,8 @@ describe("recommendation", () => {
     const { months, problems } = readDrafts(DEMO_DRAFTS);
     expect(problems).toEqual([]);
     const a = analyse(months, readSettings(DEMO_SETTINGS).settings!);
-    expect([a.verdict, a.pick.contract, a.flat[0], a.flat.at(-1)]).toEqual(["lower", 835, 760, 915]);
-    expect(Math.round(a.saving)).toBe(277081);
+    expect([a.verdict, a.pick.contract, a.flat[0], a.flat.at(-1)]).toEqual(["lower", 1890, 1890, 1890]);
+    expect(Math.round(a.saving)).toBe(1826682);
   });
 });
 

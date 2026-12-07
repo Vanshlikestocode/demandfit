@@ -5,7 +5,7 @@ export default defineConfig({
   use: { baseURL: live ?? "http://127.0.0.1:3914", trace: "retain-on-failure" },
   webServer: live ? undefined : { command: "node scripts/serve.mjs", url: "http://127.0.0.1:3914", reuseExistingServer: true },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    { name: "phone", use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 }, hasTouch: true } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chromium", viewport: { width: 1440, height: 900 } } },
+    { name: "phone", use: { ...devices["Desktop Chrome"], channel: "chromium", viewport: { width: 375, height: 812 }, hasTouch: true } },
   ],
 });
