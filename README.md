@@ -1,5 +1,11 @@
 # Demandfit
 
+**[Try it live](https://demandfit.vercel.app)**: no sign-up needed.
+
+[![Demandfit home page](docs/images/home.jpg)](https://demandfit.vercel.app)
+
+![Demandfit in use](docs/images/in-use.jpg)
+
 Which contract demand costs your factory least? For high-tension industry (HT-I A) on MSEDCL in Maharashtra, India.
 
 Enter 12 electricity bills, or import a CSV. Demandfit re-prices the year at every contract demand under the tariff in force
